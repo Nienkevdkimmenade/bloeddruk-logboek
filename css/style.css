@@ -219,7 +219,7 @@ main:focus {
 .kaart__titel {
   font-family: var(--serif);
   font-weight: 500;
-  font-size: 1.3rem;
+  font-size: clamp(24px, 1.3rem, 32px);
   margin: 0 0 0.5rem;
 }
 .kaart__voet {
@@ -775,6 +775,127 @@ input[aria-invalid='true'] {
 }
 .schakelaar[aria-checked='true'] .schakelaar__tekst::after {
   content: ' — aan';
+}
+
+/* --- Trends ---------------------------------------------------------------------------- */
+.periodes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+.periodes .keuze {
+  min-height: 3rem;
+  padding: 0.3rem 0.15rem;
+  font-size: clamp(15px, 0.85rem, 19px);
+  line-height: 1.15;
+}
+
+.legenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1.1rem;
+  margin: 0 0 0.6rem;
+  padding: 0;
+  list-style: none;
+  font-weight: 700;
+  font-size: clamp(16px, 0.9rem, 22px);
+}
+.legenda li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.legenda__lijn {
+  display: inline-block;
+  width: 1.4rem;
+  height: 4px;
+  border-radius: 2px;
+}
+.legenda__stippel {
+  display: inline-block;
+  width: 1.4rem;
+  border-top: 2px dashed #7a8796;
+}
+.legenda__driehoek {
+  color: var(--nachtblauw);
+  font-size: 0.8em;
+}
+
+/* De grafiek krijgt een vaste hoogte; Chart.js vult die. */
+.grafiek {
+  position: relative;
+  height: clamp(200px, 11rem, 280px);
+}
+.grafiek--groot {
+  height: clamp(260px, 15rem, 360px);
+}
+
+.cijfertabel {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: clamp(17px, 1rem, 19px);
+}
+.cijfertabel th,
+.cijfertabel td {
+  padding: 0.45rem 4px;
+  text-align: right;
+  border-bottom: 1px solid var(--rand-licht);
+}
+.cijfertabel th[scope='row'],
+.cijfertabel thead th:empty {
+  text-align: left;
+}
+.cijfertabel thead th {
+  color: var(--tekst-zacht);
+}
+.cijfertabel tbody tr:last-child > * {
+  border-bottom: none;
+}
+.kaart__voet--boven {
+  margin: 0 0 0.4rem;
+}
+
+.dagdelen {
+  display: grid;
+  /* naast elkaar als het past, anders onder elkaar */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  gap: 0.6rem;
+  margin-bottom: 0.6rem;
+}
+.dagdeel {
+  padding: 0.7rem 0.9rem;
+  background: var(--achtergrond);
+  border-radius: 1rem;
+}
+.dagdeel p {
+  margin: 0;
+}
+.dagdeel__naam {
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 1.1rem;
+}
+.dagdeel__waarde {
+  font-size: clamp(28px, 1.7rem, 36px);
+  font-weight: 700;
+  line-height: 1.2;
+}
+.dagdeel__sub {
+  color: var(--tekst-zacht);
+}
+.verschil {
+  margin: 0;
+}
+
+.telling {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-weight: 700;
 }
 
 /* --- Tabbalk onderaan ------------------------------------------------------------------ */

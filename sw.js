@@ -24,6 +24,8 @@ const BESTANDEN = [
   './js/db.js',
   './js/eigen-klachten.js',
   './js/format.js',
+  './js/grafiek.js',
+  './vendor/chart.umd.min.js',
   './js/klachten.js',
   './js/settings.js',
   './js/stats.js',
