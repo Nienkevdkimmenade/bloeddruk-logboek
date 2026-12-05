@@ -1,7 +1,7 @@
 // Tests voor js/format.js en js/klachten.js — draai met: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatKg, dagLabel, uitInputs, naarDatumInput, naarTijdInput, esc } from '../js/format.js';
+import { formatKg, dagLabel, uitInputs, naarDatumInput, naarTijdInput, esc, pdfTekst } from '../js/format.js';
 import { wisselKlacht, maakEigenKlacht, klachtLabel, alleKlachtKeuzes } from '../js/klachten.js';
 
 test('formatKg gebruikt een komma', () => {
@@ -57,4 +57,11 @@ test('alleKlachtKeuzes zet eigen klachten achter de vaste', () => {
   const keuzes = alleKlachtKeuzes(['eigen:Misselijk']);
   assert.equal(keuzes.at(-1).label, 'Misselijk');
   assert.equal(keuzes.at(-1).eigen, true);
+});
+
+test('pdfTekst houdt West-Europese tekens en vervangt de rest', () => {
+  assert.equal(pdfTekst('Café – ëüé €5'), 'Café – ëüé €5');
+  assert.equal(pdfTekst('Moe 😴'), 'Moe ?');
+  assert.equal(pdfTekst('regel 1\nregel 2'), 'regel 1 regel 2');
+  assert.equal(pdfTekst(null), '');
 });

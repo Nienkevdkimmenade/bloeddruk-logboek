@@ -19,7 +19,7 @@ export const LETTERGROOTTES = [
 // naam: voor de groet op het startscherm. Staat alleen op het toestel, niet in
 // de code (die is openbaar op GitHub).
 // eigenKlachten: zelf toegevoegde klachtknoppen, bijv. ['eigen:Misselijk'] (zie klachten.js).
-const STANDAARD = { lettergrootte: 'normaal', gewichtAan: false, naam: '', eigenKlachten: [] };
+export const STANDAARD = { lettergrootte: 'normaal', gewichtAan: false, naam: '', eigenKlachten: [] };
 export const MAX_NAAM_LENGTE = 30;
 
 let huidige = { ...STANDAARD };
@@ -41,6 +41,13 @@ export async function wijzigInstelling(sleutel, waarde) {
   huidige = { ...huidige, [sleutel]: waarde };
   await bewaarMeta('instellingen', huidige);
   if (sleutel === 'lettergrootte') pasLettergrootteToe(waarde);
+}
+
+/** Vervangt alle instellingen in één keer (gebruikt bij back-up terugzetten). */
+export async function vervangInstellingen(nieuw) {
+  huidige = { ...STANDAARD, ...nieuw };
+  await bewaarMeta('instellingen', huidige);
+  pasLettergrootteToe(huidige.lettergrootte);
 }
 
 /**

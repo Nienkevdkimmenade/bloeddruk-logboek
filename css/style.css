@@ -226,6 +226,30 @@ main:focus {
   color: var(--tekst-zacht);
   margin: 0.6rem 0 0;
 }
+/* Herinnering back-up: crème kaart met een gekleurde rand links, zodat hij opvalt. */
+.kaart--herinnering {
+  background: var(--creme);
+  border-left: 6px solid var(--nachtblauw);
+}
+.backupstatus {
+  margin: 0.75rem 0 0;
+}
+
+/* Knoppen onder elkaar, over de volle breedte (lange teksten mogen afbreken). */
+.knoppenstapel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-top: 0.9rem;
+}
+.knoppenstapel .knop {
+  margin: 0;
+  padding-inline: 0.8rem;
+  text-align: center;
+}
+.kaart--herinnering .knop--secundair {
+  background: #fff;
+}
 
 .grootgetal {
   display: flex;

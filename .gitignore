@@ -7,5 +7,6 @@ Thumbs.db
 # Back-ups en exports met echte metingen horen NOOIT in de (openbare) repository
 *.json.backup
 bloeddruk-backup-*.json
+bloeddruk-backup-*.txt
 bloeddruk-export-*.csv
 bloeddruk-export-*.pdf

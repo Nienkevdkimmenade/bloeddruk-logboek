@@ -73,6 +73,23 @@ export function uitInputs(datumTekst, tijdTekst) {
   return new Date(Number(d[1]), Number(d[2]) - 1, Number(d[3]), Number(t[1]), Number(t[2]));
 }
 
+/**
+ * Maakt tekst geschikt voor de PDF. Het standaardlettertype van de PDF kent
+ * alleen West-Europese tekens (é, ë, ü, €, ...). Andere tekens, zoals emoji,
+ * worden een vraagteken in plaats van onleesbare tekens.
+ */
+const PDF_EXTRA = '€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ';
+export function pdfTekst(tekst) {
+  return [...String(tekst ?? '')]
+    .map((t) => {
+      const c = t.codePointAt(0);
+      if ((c >= 0x20 && c <= 0x7e) || (c >= 0xa0 && c <= 0xff) || PDF_EXTRA.includes(t)) return t;
+      if (t === '\n' || t === '\r' || t === '\t') return ' ';
+      return '?';
+    })
+    .join('');
+}
+
 /** Maakt tekst veilig om in HTML te zetten (bijv. een notitie van je moeder). */
 export function esc(tekst) {
   return String(tekst ?? '')

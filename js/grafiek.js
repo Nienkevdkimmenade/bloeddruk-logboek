@@ -12,6 +12,7 @@
 // =============================================================================
 
 import { formatTijd, formatKg } from './format.js';
+import { klachtLabel, echteKlachten } from './klachten.js';
 
 // Kleur per grootheid. Verander je er een, houd dan de volgorde/contrast in de gaten.
 export const KLEUREN = {
@@ -212,7 +213,7 @@ export function tijdVenster(tijden, dagen, nu = Date.now()) {
  * punten:  [{ t, sys, dia, aantal }]       (uit stats.grafiekPunten)
  * klachten: [{ t, labels: ['Hoofdpijn'] }]
  */
-export function bloeddrukGrafiek(Chart, canvas, { punten, klachten, venster }) {
+export function bloeddrukGrafiek(Chart, canvas, { punten, klachten, venster, extraOpties = {} }) {
   const alle = punten.flatMap((p) => [p.sys, p.dia]);
   const yMin = Math.min(50, Math.floor((Math.min(...alle) - 10) / 10) * 10);
   const yMax = Math.max(170, Math.ceil((Math.max(...alle) + 10) / 10) * 10);
@@ -241,7 +242,7 @@ export function bloeddrukGrafiek(Chart, canvas, { punten, klachten, venster }) {
         },
       ],
     },
-    options: basisOpties({ ...venster, yMin, yMax, eenheid: 'mmHg' }),
+    options: { ...basisOpties({ ...venster, yMin, yMax, eenheid: 'mmHg' }), ...extraOpties },
     plugins: [eindLabels],
   });
 }
@@ -273,4 +274,15 @@ export function gewichtGrafiek(Chart, canvas, { wegingen, venster }) {
     options: opties,
     plugins: [eindLabels],
   });
+}
+
+/** Elk moment met een klacht (bij een meting óf los) wordt een driehoekje. */
+export function klachtPunten(entries) {
+  return entries
+    .map((e) => {
+      const labels = echteKlachten(e.complaints).map(klachtLabel);
+      if (e.complaintText) labels.push(e.complaintText.length > 40 ? `${e.complaintText.slice(0, 40)}…` : e.complaintText);
+      return { t: new Date(e.datetime).getTime(), labels };
+    })
+    .filter((k) => k.labels.length > 0);
 }

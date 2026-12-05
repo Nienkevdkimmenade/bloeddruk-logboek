@@ -1,6 +1,6 @@
 // =============================================================================
-// screens/instellingen.js — lettergrootte, gewicht aan/uit, export & back-up
-// (stap 3) en informatie over de app.
+// screens/instellingen.js — naam, lettergrootte, gewicht aan/uit, eigen
+// klachten, back-up, overzicht (PDF/CSV) en informatie over de app.
 // =============================================================================
 
 import { instellingen, wijzigInstelling, LETTERGROOTTES, MAX_NAAM_LENGTE } from '../settings.js';
@@ -8,9 +8,11 @@ import { esc } from '../format.js';
 import { klachtLabel } from '../klachten.js';
 import { voegEigenKlachtToe, verwijderEigenKlacht } from '../eigen-klachten.js';
 import { sectieLabel, toast, icoon } from '../ui.js';
+import { maakBackupActie, zetBackupTerugActie, exportPdfActie, exportCsvActie, laatsteBackupTekst } from '../backup-acties.js';
 
 export async function render(el) {
   const inst = instellingen();
+  const laatsteBackup = await laatsteBackupTekst();
 
   el.innerHTML = `
     ${sectieLabel('01', 'Instellingen')}
@@ -20,9 +22,9 @@ export async function render(el) {
       <h2 class="kaart__titel">Uw naam</h2>
       <label class="veld">Naam voor de begroeting
         <input name="naam" autocomplete="given-name" enterkeyhint="done" maxlength="${MAX_NAAM_LENGTE}"
-          value="${esc(inst.naam)}" placeholder="Bijv. Rianne">
+          value="${esc(inst.naam)}" placeholder="Bijv. Anna">
       </label>
-      <p class="hint">Op het startscherm staat dan bijvoorbeeld: "Goedemorgen Rianne".</p>
+      <p class="hint">Op het startscherm staat dan bijvoorbeeld: "Goedemorgen Anna".</p>
     </section>
 
     <section class="kaart">
@@ -49,9 +51,25 @@ export async function render(el) {
       <button type="button" class="knop knop--secundair knop--breed" data-actie="klacht-toevoegen">${icoon('plus')} Klacht toevoegen</button>
     </section>
 
+    <section class="kaart" id="backup">
+      <h2 class="kaart__titel">Back-up</h2>
+      <p>Uw gegevens staan alleen op deze telefoon. Raakt u de telefoon kwijt, dan bent u ze kwijt.
+        Maak daarom elke maand een back-up en stuur die naar <strong>uw eigen</strong> e-mail.</p>
+      <p class="backupstatus" data-backupstatus>${backupStatus(laatsteBackup)}</p>
+      <div class="knoppenstapel">
+        <button type="button" class="knop knop--primair knop--breed" data-actie="backup">Back-up maken</button>
+        <button type="button" class="knop knop--secundair knop--breed" data-actie="terugzetten">Back-up terugzetten</button>
+      </div>
+      <input type="file" accept=".json,.txt,application/json,text/plain" data-bestand hidden>
+    </section>
+
     <section class="kaart">
-      <h2 class="kaart__titel">Export en back-up</h2>
-      <p>Hier kunt u straks een overzicht voor de huisarts maken en een back-up van uw gegevens bewaren.</p>
+      <h2 class="kaart__titel">Overzicht maken</h2>
+      <div class="knoppenstapel">
+        <button type="button" class="knop knop--secundair knop--breed" data-actie="pdf">Overzicht voor de huisarts (PDF)</button>
+        <button type="button" class="knop knop--secundair knop--breed" data-actie="csv">Gegevens als tabel (CSV)</button>
+      </div>
+      <p class="hint">De PDF bevat een samenvatting, de grafiek en al uw metingen. De CSV opent in Excel.</p>
     </section>
 
     <section class="kaart kaart--zacht">
@@ -97,6 +115,31 @@ export async function render(el) {
     }
   });
 
+  // Back-up en overzicht. De knop staat uit zolang de actie bezig is (geen dubbele tik).
+  const bezig = (actie) => async (e) => {
+    const knop = e.currentTarget;
+    knop.disabled = true;
+    try {
+      await actie();
+    } finally {
+      knop.disabled = false;
+    }
+  };
+  const bestandKiezer = el.querySelector('[data-bestand]');
+  el.querySelector('[data-actie="backup"]').addEventListener('click', bezig(async () => {
+    if (await maakBackupActie()) {
+      el.querySelector('[data-backupstatus]').innerHTML = backupStatus(await laatsteBackupTekst());
+    }
+  }));
+  el.querySelector('[data-actie="terugzetten"]').addEventListener('click', () => bestandKiezer.click());
+  bestandKiezer.addEventListener('change', async () => {
+    const bestand = bestandKiezer.files[0];
+    bestandKiezer.value = ''; // zodat hetzelfde bestand nog eens gekozen kan worden
+    if (bestand && (await zetBackupTerugActie(bestand))) render(el); // scherm bijwerken (naam, klachten)
+  });
+  el.querySelector('[data-actie="pdf"]').addEventListener('click', bezig(exportPdfActie));
+  el.querySelector('[data-actie="csv"]').addEventListener('click', bezig(exportCsvActie));
+
   const schakelaar = el.querySelector('[data-gewicht]');
   schakelaar.addEventListener('click', async () => {
     const aan = schakelaar.getAttribute('aria-checked') !== 'true';
@@ -104,6 +147,10 @@ export async function render(el) {
     schakelaar.setAttribute('aria-checked', String(aan));
     toast(aan ? 'Gewicht bijhouden staat aan' : 'Gewicht bijhouden staat uit');
   });
+}
+
+function backupStatus(datum) {
+  return datum ? `Laatste back-up: <strong>${datum}</strong>` : 'U heeft nog <strong>geen</strong> back-up gemaakt.';
 }
 
 /** De lijst met eigen klachten, elk met een knop "Weghalen". */

@@ -25,10 +25,10 @@ import {
   klachtTelling,
   gewichtSamenvatting,
 } from '../stats.js';
-import { klachtLabel, echteKlachten } from '../klachten.js';
+import { klachtLabel } from '../klachten.js';
 import { formatKg, esc } from '../format.js';
 import { sectieLabel } from '../ui.js';
-import { KLEUREN, RICHTWAARDE, laadChartJs, tijdVenster, bloeddrukGrafiek, hartslagGrafiek, gewichtGrafiek } from '../grafiek.js';
+import { KLEUREN, RICHTWAARDE, laadChartJs, tijdVenster, klachtPunten, bloeddrukGrafiek, hartslagGrafiek, gewichtGrafiek } from '../grafiek.js';
 
 // Gekozen periode blijft bewaard zolang de app open is.
 let gekozenPeriode = '30';
@@ -196,15 +196,4 @@ function gewichtKaart(wegingen) {
       <p class="kaart__voet">In kg, over ${g.aantal} weging${g.aantal === 1 ? '' : 'en'}.
         ${g.aantal > 1 ? `Verschil eerste en laatste weging: <strong>${teken}${formatKg(g.verschil)} kg</strong>.` : ''}</p>
     </section>`;
-}
-
-/** Elk moment met een klacht (bij een meting óf los) wordt een driehoekje. */
-function klachtPunten(entries) {
-  return entries
-    .map((e) => {
-      const labels = echteKlachten(e.complaints).map(klachtLabel);
-      if (e.complaintText) labels.push(e.complaintText.length > 40 ? `${e.complaintText.slice(0, 40)}…` : e.complaintText);
-      return { t: new Date(e.datetime).getTime(), labels };
-    })
-    .filter((k) => k.labels.length > 0);
 }
