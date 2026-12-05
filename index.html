@@ -2,6 +2,14 @@
 <html lang="nl">
 <head>
   <meta charset="utf-8">
+  <!--
+    Beveiligingsregel (Content-Security-Policy): de browser laadt en verstuurt
+    alleen iets van/naar het eigen adres van de app. Scripts of verbindingen
+    naar andere servers worden geweigerd, ook als er per ongeluk iets in de
+    code zou sluipen. Voeg hier NIETS aan toe zonder goede reden.
+  -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0F2744">
   <meta name="description" content="Persoonlijk logboek voor bloeddruk, hartslag en klachten. Alle gegevens blijven op uw toestel.">

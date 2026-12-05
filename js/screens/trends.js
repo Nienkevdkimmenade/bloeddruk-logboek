@@ -112,8 +112,8 @@ function metingenKaarten(metingen, inPeriode) {
     <section class="kaart">
       <h2 class="kaart__titel">Bloeddruk</h2>
       <ul class="legenda" aria-label="Legenda">
-        <li><span class="legenda__lijn" style="background:${KLEUREN.sys}"></span>Bovendruk</li>
-        <li><span class="legenda__lijn" style="background:${KLEUREN.dia}"></span>Onderdruk</li>
+        <li><span class="legenda__lijn legenda__lijn--sys"></span>Bovendruk</li>
+        <li><span class="legenda__lijn legenda__lijn--dia"></span>Onderdruk</li>
         <li><span class="legenda__stippel"></span>Richtwaarde thuis ${RICHTWAARDE.sys}/${RICHTWAARDE.dia}</li>
         <li><span class="legenda__driehoek" aria-hidden="true">▲</span>Klacht</li>
       </ul>

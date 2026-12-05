@@ -812,6 +812,13 @@ input[aria-invalid='true'] {
   height: 4px;
   border-radius: 2px;
 }
+/* Zelfde kleuren als KLEUREN in js/grafiek.js — pas ze samen aan. */
+.legenda__lijn--sys {
+  background: #257de0;
+}
+.legenda__lijn--dia {
+  background: #f47230;
+}
 .legenda__stippel {
   display: inline-block;
   width: 1.4rem;
