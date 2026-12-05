@@ -6,17 +6,18 @@
 //   1. kop met naam (als ingesteld) en periode
 //   2. samenvatting: gemiddeld / laagst / hoogst, en ochtend vs. avond
 //   3. de bloeddrukgrafiek (als plaatje)
-//   4. tabel met alle meetmomenten en klachten
-//   5. (als gewicht aan staat) tabel met wegingen
+//   4. klachten: hoe vaak, en de gemiddelde bloeddruk/hartslag erbij
+//   5. tabel met alle meetmomenten en klachten
+//   6. (als gewicht aan staat) tabel met wegingen
 //   onderaan elke pagina: "Dit is een logboek, geen medisch hulpmiddel."
 // Documentatie: https://artskydj.github.io/jsPDF/docs/  en
 //               https://github.com/simonbengtsson/jsPDF-AutoTable
 // =============================================================================
 
-import { samenvatting, ochtendAvond, grafiekPunten, gemiddeldeReadings, gewichtSamenvatting, OCHTEND_TOT, AVOND_VANAF } from './stats.js';
+import { samenvatting, ochtendAvond, grafiekPunten, gemiddeldeReadings, gewichtSamenvatting, klachtVerband, opOfBovenRichtwaarde, OCHTEND_TOT, AVOND_VANAF, KLACHT_KOPPEL_UREN } from './stats.js';
 import { klachtLabel, echteKlachten } from './klachten.js';
 import { formatKg, formatTijd, pdfTekst } from './format.js';
-import { laadChartJs, tijdVenster, klachtPunten, bloeddrukGrafiek, KLEUREN, RICHTWAARDE } from './grafiek.js';
+import { laadChartJs, tijdVenster, klachtPunten, bloeddrukGrafiek, KLEUREN } from './grafiek.js';
 
 const DISCLAIMER = 'Dit is een logboek, geen medisch hulpmiddel. Waarden zijn thuis gemeten.';
 const MARGE = 15; // mm
@@ -50,7 +51,7 @@ async function laadJsPdf() {
  * Tekent de bloeddrukgrafiek buiten beeld en geeft hem als PNG-plaatje terug.
  * Breedte : hoogte = 2 : 1, op dubbele resolutie zodat hij scherp afdrukt.
  */
-async function grafiekPlaatje(metingen, inPeriode, dagen) {
+async function grafiekPlaatje(metingen, inPeriode, dagen, richtwaarde) {
   const Chart = await laadChartJs();
   Chart.defaults.font.family = "'Atkinson Hyperlegible', system-ui, sans-serif";
   const houder = document.createElement('div');
@@ -65,6 +66,7 @@ async function grafiekPlaatje(metingen, inPeriode, dagen) {
       punten,
       klachten: klachtPunten(inPeriode),
       venster,
+      richtwaarde,
       extraOpties: { devicePixelRatio: 2, events: [] },
     });
     await new Promise((r) => requestAnimationFrame(r));
@@ -88,7 +90,7 @@ function klachtenTekst(e) {
  * Maakt de PDF en geeft hem terug als Blob.
  * inPeriode: alle entries in de gekozen periode. periode: { label, dagen }.
  */
-export async function maakPdf({ inPeriode, periode, naam, metGewicht, nu = new Date() }) {
+export async function maakPdf({ inPeriode, periode, naam, metGewicht, richtwaarde, nu = new Date() }) {
   const JsPdf = await laadJsPdf();
   const doc = new JsPdf({ unit: 'mm', format: 'a4' });
   const breedte = doc.internal.pageSize.getWidth();
@@ -134,7 +136,11 @@ export async function maakPdf({ inPeriode, periode, naam, metGewicht, nu = new D
     });
     y = doc.lastAutoTable.finalY + 5;
     doc.setFont('helvetica', 'normal').setFontSize(10);
-    const regels = [`Over ${s.aantal} meetmoment${s.aantal === 1 ? '' : 'en'}. Per meetmoment telt het gemiddelde van 1 tot 3 metingen.`];
+    const boven = opOfBovenRichtwaarde(metingen, richtwaarde);
+    const regels = [
+      `Over ${s.aantal} meetmoment${s.aantal === 1 ? '' : 'en'}. Per meetmoment telt het gemiddelde van 1 tot 3 metingen.`,
+      `Op of boven de richtwaarde thuis (${richtwaarde.sys}/${richtwaarde.dia}): ${boven.aantal} van de ${boven.totaal} meetmomenten.`,
+    ];
     const oa = ochtendAvond(metingen);
     const dagdeel = (naamDeel, d) => (d ? `${naamDeel} ${d.gem.sys}/${d.gem.dia}, hartslag ${d.gem.pulse} (${d.aantal}x gemeten)` : `${naamDeel} geen metingen`);
     regels.push(`${dagdeel(`Ochtend (voor ${OCHTEND_TOT}:00):`, oa.ochtend)}.   ${dagdeel(`Avond (vanaf ${AVOND_VANAF}:00):`, oa.avond)}.`);
@@ -144,11 +150,11 @@ export async function maakPdf({ inPeriode, periode, naam, metGewicht, nu = new D
 
     // 3. Grafiek
     try {
-      const png = await grafiekPlaatje(metingen, inPeriode, periode.dagen);
+      const png = await grafiekPlaatje(metingen, inPeriode, periode.dagen, richtwaarde);
       const w = breedte - 2 * MARGE;
       doc.addImage(png, 'PNG', MARGE, y, w, w / 2, undefined, 'FAST'); // FAST = gecomprimeerd (klein bestand)
       y += w / 2 + 5;
-      legenda(doc, y);
+      legenda(doc, y, richtwaarde);
       y += 9;
     } catch (fout) {
       console.warn('Grafiek niet in PDF', fout);
@@ -158,7 +164,34 @@ export async function maakPdf({ inPeriode, periode, naam, metGewicht, nu = new D
     y += 8;
   }
 
-  // 4. Alle meetmomenten en klachten (oudste eerst)
+  // 4. Klachten met de bloeddruk en hartslag erbij
+  const { perKlacht, zonder } = klachtVerband(inPeriode);
+  if (perKlacht.length) {
+    if (y > 240) {
+      doc.addPage();
+      y = MARGE + 5;
+    }
+    doc.setTextColor(...NACHTBLAUW).setFont('helvetica', 'bold').setFontSize(13);
+    doc.text('Klachten', MARGE, y);
+    const waarden = (sv) => (sv ? [`${sv.gem.sys}/${sv.gem.dia}`, sv.gem.pulse, sv.aantal] : ['-', '-', 0]);
+    doc.autoTable({
+      ...tabelStijl,
+      startY: y + 2,
+      tableWidth: 150,
+      head: [['Klacht', 'Keer genoteerd', 'Gem. bloeddruk', 'Gem. hartslag', 'Metingen']],
+      body: [
+        ...perKlacht.map((k) => [pdfTekst(klachtLabel(k.code)), k.keer, ...waarden(k.metingen)]),
+        ...(zonder ? [['Zonder klachten', '-', ...waarden(zonder)]] : []),
+      ],
+      columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' } },
+    });
+    doc.setFont('helvetica', 'normal').setFontSize(9);
+    y = doc.lastAutoTable.finalY + 5;
+    doc.text(`Gemiddelde van de metingen waarbij de klacht is genoteerd (of een losse klacht binnen ${KLACHT_KOPPEL_UREN} uur).`, MARGE, y);
+    y += 9;
+  }
+
+  // 5. Alle meetmomenten en klachten (oudste eerst)
   const regels = inPeriode
     .filter((e) => e.type !== 'gewicht')
     .sort((a, b) => a.datetime.localeCompare(b.datetime))
@@ -191,7 +224,7 @@ export async function maakPdf({ inPeriode, periode, naam, metGewicht, nu = new D
     y += 8;
   }
 
-  // 5. Gewicht
+  // 6. Gewicht
   if (wegingen.length) {
     const gs = gewichtSamenvatting(wegingen);
     if (y > 250) {
@@ -228,7 +261,7 @@ export async function maakPdf({ inPeriode, periode, naam, metGewicht, nu = new D
 }
 
 /** Legenda onder de grafiek: gekleurde streepjes met uitleg. */
-function legenda(doc, y) {
+function legenda(doc, y, richtwaarde) {
   const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
   let x = MARGE;
   doc.setFont('helvetica', 'normal').setFontSize(10).setTextColor(...NACHTBLAUW);
@@ -245,7 +278,7 @@ function legenda(doc, y) {
   };
   item('Bovendruk', streep(KLEUREN.sys));
   item('Onderdruk', streep(KLEUREN.dia));
-  item(`Richtwaarde thuis ${RICHTWAARDE.sys}/${RICHTWAARDE.dia}`, streep(KLEUREN.richtwaarde, true));
+  item(`Richtwaarde thuis ${richtwaarde.sys}/${richtwaarde.dia}`, streep(KLEUREN.richtwaarde, true));
   item('Klacht', (lx, ly) => {
     doc.setFillColor(...hex(KLEUREN.klacht));
     doc.triangle(lx + 2, ly + 1.5, lx + 6, ly + 1.5, lx + 4, ly - 1.8, 'F');

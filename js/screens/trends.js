@@ -7,13 +7,13 @@
 //   2. Hartslaggrafiek
 //   3. Tabel gemiddeld / laagst / hoogst
 //   4. Ochtend en avond
-//   5. Klachten in deze periode
+//   5. Klachten: hoe vaak, en welke bloeddruk/hartslag erbij hoorde
 //   6. Gewicht (alleen als dat in Instellingen aanstaat)
 // Het rekenwerk staat in stats.js, de grafieken in grafiek.js.
 // =============================================================================
 
 import { alleEntries } from '../db.js';
-import { instellingen } from '../settings.js';
+import { instellingen, richtwaarde } from '../settings.js';
 import {
   PERIODES,
   OCHTEND_TOT,
@@ -22,13 +22,15 @@ import {
   samenvatting,
   ochtendAvond,
   grafiekPunten,
-  klachtTelling,
+  klachtVerband,
+  opOfBovenRichtwaarde,
+  KLACHT_KOPPEL_UREN,
   gewichtSamenvatting,
 } from '../stats.js';
 import { klachtLabel } from '../klachten.js';
 import { formatKg, esc } from '../format.js';
 import { sectieLabel } from '../ui.js';
-import { KLEUREN, RICHTWAARDE, laadChartJs, tijdVenster, klachtPunten, bloeddrukGrafiek, hartslagGrafiek, gewichtGrafiek } from '../grafiek.js';
+import { KLEUREN, laadChartJs, tijdVenster, klachtPunten, bloeddrukGrafiek, hartslagGrafiek, gewichtGrafiek } from '../grafiek.js';
 
 // Gekozen periode blijft bewaard zolang de app open is.
 let gekozenPeriode = '30';
@@ -82,7 +84,7 @@ export async function render(el) {
     if (metingen.length) {
       const punten = grafiekPunten(metingen);
       const venster = tijdVenster(punten.map((p) => p.t), periode.dagen);
-      grafieken.push(bloeddrukGrafiek(Chart, el.querySelector('#grafiek-bloeddruk'), { punten, klachten: klachtPunten(inPeriode), venster }));
+      grafieken.push(bloeddrukGrafiek(Chart, el.querySelector('#grafiek-bloeddruk'), { punten, klachten: klachtPunten(inPeriode), venster, richtwaarde: richtwaarde() }));
       grafieken.push(hartslagGrafiek(Chart, el.querySelector('#grafiek-hartslag'), { punten, venster }));
     }
     if (wegingen.length) {
@@ -106,7 +108,9 @@ function legeStaat(periode, heeftIetsOoit) {
 function metingenKaarten(metingen, inPeriode) {
   const s = samenvatting(metingen);
   const oa = ochtendAvond(metingen);
-  const telling = klachtTelling(inPeriode);
+  const verband = klachtVerband(inPeriode);
+  const rw = richtwaarde();
+  const boven = opOfBovenRichtwaarde(metingen, rw);
 
   return `
     <section class="kaart">
@@ -114,7 +118,7 @@ function metingenKaarten(metingen, inPeriode) {
       <ul class="legenda" aria-label="Legenda">
         <li><span class="legenda__lijn legenda__lijn--sys"></span>Bovendruk</li>
         <li><span class="legenda__lijn legenda__lijn--dia"></span>Onderdruk</li>
-        <li><span class="legenda__stippel"></span>Richtwaarde thuis ${RICHTWAARDE.sys}/${RICHTWAARDE.dia}</li>
+        <li><span class="legenda__stippel"></span>Richtwaarde thuis ${rw.sys}/${rw.dia}</li>
         <li><span class="legenda__driehoek" aria-hidden="true">▲</span>Klacht</li>
       </ul>
       <div class="grafiek grafiek--groot">
@@ -142,6 +146,7 @@ function metingenKaarten(metingen, inPeriode) {
           ${rij('Hartslag', s, 'pulse')}
         </tbody>
       </table>
+      <p class="kaart__voet">Op of boven de richtwaarde (${rw.sys}/${rw.dia}): <strong>${boven.aantal} van de ${boven.totaal}</strong> meetmomenten.</p>
     </section>
 
     <section class="kaart">
@@ -150,11 +155,33 @@ function metingenKaarten(metingen, inPeriode) {
       <p class="kaart__voet">Ochtend = vóór ${OCHTEND_TOT}:00 uur, avond = vanaf ${AVOND_VANAF}:00 uur.</p>
     </section>
 
-    <section class="kaart">
-      <h2 class="kaart__titel">Klachten in deze periode</h2>
-      ${telling.length
-        ? `<ul class="telling">${telling.map((t) => `<li><span class="minichip">${esc(klachtLabel(t.code))}</span> ${t.aantal}×</li>`).join('')}</ul>`
-        : '<p>Geen klachten genoteerd.</p>'}
+    ${klachtenKaart(verband)}`;
+}
+
+/**
+ * Klachten: hoe vaak genoteerd, en het gemiddelde van de metingen waarbij de
+ * klacht hoorde. Ter vergelijking onderaan de metingen zonder klachten.
+ */
+function klachtenKaart({ perKlacht, zonder }) {
+  if (perKlacht.length === 0) {
+    return `<section class="kaart">
+        <h2 class="kaart__titel">Klachten</h2>
+        <p>Geen klachten genoteerd in deze periode.</p>
+      </section>`;
+  }
+  const waarden = (s) => (s ? `<td>${s.gem.sys}/${s.gem.dia}</td><td>${s.gem.pulse}</td>` : '<td>–</td><td>–</td>');
+  return `<section class="kaart">
+      <h2 class="kaart__titel">Klachten</h2>
+      <p class="kaart__voet kaart__voet--boven">Hoe vaak u een klacht noteerde, en uw gemiddelde bloeddruk en hartslag bij die metingen.</p>
+      <table class="cijfertabel cijfertabel--klachten">
+        <thead><tr><th scope="col">Klacht</th><th scope="col">Keer</th><th scope="col">Bloed&shy;druk</th><th scope="col">Hart&shy;slag</th></tr></thead>
+        <tbody>
+          ${perKlacht.map((k) => `<tr><th scope="row">${esc(klachtLabel(k.code))}</th><td>${k.keer}</td>${waarden(k.metingen)}</tr>`).join('')}
+          ${zonder ? `<tr class="cijfertabel__vergelijk"><th scope="row">Zonder klachten</th><td>${zonder.aantal}</td>${waarden(zonder)}</tr>` : ''}
+        </tbody>
+      </table>
+      <p class="kaart__voet">Een losse klacht telt mee bij een meting als die binnen ${KLACHT_KOPPEL_UREN} uur ervoor of erna is gedaan.
+        Een streepje betekent: geen meting bij deze klacht. Bij weinig metingen zegt een gemiddelde nog niet veel.</p>
     </section>`;
 }
 

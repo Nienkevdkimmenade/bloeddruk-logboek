@@ -27,9 +27,6 @@ export const KLEUREN = {
   tekstZacht: '#3c4f66',
 };
 
-// Referentiewaarden thuismeting (alleen ter oriëntatie, geen oordeel).
-export const RICHTWAARDE = { sys: 135, dia: 85 };
-
 const DAG_MS = 24 * 60 * 60 * 1000;
 const datumKort = new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'short' });
 const datumLang = new Intl.DateTimeFormat('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -190,31 +187,46 @@ function stippellijn(waarde, xMin, xMax) {
     borderWidth: 1.5,
     borderDash: [6, 5],
     pointRadius: 0,
+    pointHoverRadius: 0, // geen bolletje als je in de buurt tikt
     pointHitRadius: 0,
     geenTooltip: true,
   };
 }
 
+// Het venster is minstens zoveel dagen breed, zodat een paar metingen op één
+// dag niet als een streep tegen de rand staan.
+export const MIN_VENSTER_DAGEN = 2;
+
 /**
- * Bepaalt het tijdvenster van de x-as. Bij een vaste periode: van (nu - dagen)
- * tot nu. Bij "Alles": van de eerste tot de laatste meting, met wat marge.
+ * Bepaalt het tijdvenster van de x-as: van de eerste tot de laatste meting
+ * (of tot nu), met aan beide kanten wat ruimte, zodat de punten niet tegen de
+ * rand plakken. Bij een gekozen periode (7/30/90 dagen) begint het venster
+ * nooit vóór het begin van die periode, maar ook niet weken vóór de eerste
+ * meting: lege ruimte links laten we weg.
  */
 export function tijdVenster(tijden, dagen, nu = Date.now()) {
-  if (dagen != null) return { xMin: nu - dagen * DAG_MS, xMax: nu };
-  const eerste = Math.min(...tijden);
-  const laatste = Math.max(...tijden);
-  const marge = Math.max((laatste - eerste) * 0.04, DAG_MS / 2);
-  return { xMin: eerste - marge, xMax: laatste + marge };
+  const periodeBegin = dagen != null ? nu - dagen * DAG_MS : -Infinity;
+  const eerste = Math.max(Math.min(...tijden), periodeBegin);
+  const eind = Math.max(...tijden, nu);
+  const marge = Math.max((eind - eerste) * 0.05, DAG_MS / 4); // 5% ruimte, minstens 6 uur
+  const minBreedte = MIN_VENSTER_DAGEN * DAG_MS;
+  if (eind - eerste + 2 * marge < minBreedte) {
+    // Weinig metingen dicht bij elkaar: zet ze midden in de grafiek.
+    const midden = (eerste + eind) / 2;
+    return { xMin: midden - minBreedte / 2, xMax: midden + minBreedte / 2 };
+  }
+  return { xMin: eerste - marge, xMax: eind + marge };
 }
 
 /**
- * Bloeddrukgrafiek: boven- en onderdruk, stippellijnen 135/85 en klachten
- * als driehoekjes onderaan.
+ * Bloeddrukgrafiek: boven- en onderdruk, stippellijnen op de richtwaarde
+ * (instelbaar, standaard 135/85) en klachten als driehoekjes onderaan.
+ * richtwaarde: { sys, dia }
  * punten:  [{ t, sys, dia, aantal }]       (uit stats.grafiekPunten)
  * klachten: [{ t, labels: ['Hoofdpijn'] }]
  */
-export function bloeddrukGrafiek(Chart, canvas, { punten, klachten, venster, extraOpties = {} }) {
-  const alle = punten.flatMap((p) => [p.sys, p.dia]);
+export function bloeddrukGrafiek(Chart, canvas, { punten, klachten, venster, richtwaarde, extraOpties = {} }) {
+  const alle = punten.flatMap((p) => [p.sys, p.dia]).concat(richtwaarde.sys, richtwaarde.dia);
   const yMin = Math.min(50, Math.floor((Math.min(...alle) - 10) / 10) * 10);
   const yMax = Math.max(170, Math.ceil((Math.max(...alle) + 10) / 10) * 10);
   const klachtY = yMin + (yMax - yMin) * 0.04;
@@ -223,8 +235,8 @@ export function bloeddrukGrafiek(Chart, canvas, { punten, klachten, venster, ext
     type: 'line',
     data: {
       datasets: [
-        stippellijn(RICHTWAARDE.sys, venster.xMin, venster.xMax),
-        stippellijn(RICHTWAARDE.dia, venster.xMin, venster.xMax),
+        stippellijn(richtwaarde.sys, venster.xMin, venster.xMax),
+        stippellijn(richtwaarde.dia, venster.xMin, venster.xMax),
         lijn('Boven', KLEUREN.sys, punten.map((p) => ({ x: p.t, y: p.sys })), { eindLabel: 'Boven' }),
         lijn('Onder', KLEUREN.dia, punten.map((p) => ({ x: p.t, y: p.dia })), { eindLabel: 'Onder' }),
         {

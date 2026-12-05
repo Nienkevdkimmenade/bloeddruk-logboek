@@ -131,3 +131,55 @@ export function gewichtSamenvatting(wegingen) {
     verschil: rond(kgs[kgs.length - 1] - kgs[0]),
   };
 }
+
+// --- Klachten en metingen ------------------------------------------------------------
+
+// Een losse klacht telt mee bij een meting als ze binnen zoveel tijd van elkaar liggen.
+export const KLACHT_KOPPEL_UREN = 2;
+
+/**
+ * Welke bloeddruk en hartslag horen bij welke klacht?
+ * Per klacht: hoe vaak genoteerd (`keer`, alle entries) en het gemiddelde van de
+ * metingen waarbij die klacht hoorde (`metingen` = samenvatting of null).
+ * Een klacht hoort bij een meting als hij bij de meting is aangevinkt, of als
+ * losse klacht binnen KLACHT_KOPPEL_UREN van de meting is genoteerd.
+ * Geeft { perKlacht: [...] (vaakst eerst), zonder: samenvatting van metingen zonder klacht }.
+ *
+ * Let op: dit laat alleen zien wat er SAMEN voorkwam, niet wat de oorzaak is.
+ */
+export function klachtVerband(entries, negeer = ['geen']) {
+  const echt = (e) => (e.complaints ?? []).filter((c) => !negeer.includes(c));
+  const metingen = entries.filter((e) => e.type === 'meting');
+  const losse = entries.filter((e) => e.type === 'klacht');
+  const marge = KLACHT_KOPPEL_UREN * 60 * 60 * 1000;
+
+  // Per meting: alle klachten die erbij horen.
+  const klachtenBij = new Map(
+    metingen.map((m) => {
+      const t = Date.parse(m.datetime);
+      const set = new Set(echt(m));
+      for (const k of losse) if (Math.abs(Date.parse(k.datetime) - t) <= marge) echt(k).forEach((c) => set.add(c));
+      return [m, set];
+    })
+  );
+
+  const perKlacht = klachtTelling(entries, negeer).map(({ code, aantal }) => ({
+    code,
+    keer: aantal,
+    metingen: samenvatting(metingen.filter((m) => klachtenBij.get(m).has(code))),
+  }));
+  const zonder = samenvatting(metingen.filter((m) => klachtenBij.get(m).size === 0));
+  return { perKlacht, zonder };
+}
+
+/**
+ * Hoeveel meetmomenten lagen op of boven de richtwaarde (boven ≥ sys OF onder ≥ dia)?
+ * Geeft { aantal, totaal }.
+ */
+export function opOfBovenRichtwaarde(metingen, richtwaarde) {
+  const punten = metingen.map((m) => gemiddeldeReadings(m.readings)).filter(Boolean);
+  return {
+    aantal: punten.filter((p) => p.sys >= richtwaarde.sys || p.dia >= richtwaarde.dia).length,
+    totaal: punten.length,
+  };
+}

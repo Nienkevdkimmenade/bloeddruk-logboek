@@ -7,7 +7,7 @@
 // =============================================================================
 
 import { alleEntries, bewaarEntriesOngewijzigd, haalMeta, bewaarMeta } from './db.js';
-import { instellingen, vervangInstellingen, STANDAARD } from './settings.js';
+import { instellingen, vervangInstellingen, richtwaarde, STANDAARD } from './settings.js';
 import { maakBackup, leesBackup, samenvoegPlan, voegInstellingenSamen, telSoorten, bestandsnaam, BackupFout, uitstelTot } from './backup.js';
 import { maakCsv } from './csv.js';
 import { PERIODES, filterPeriode } from './stats.js';
@@ -150,7 +150,7 @@ export async function exportPdfActie() {
   try {
     const { maakPdf } = await import('./pdf.js'); // pas laden als het nodig is
     const { naam, gewichtAan } = instellingen();
-    blob = await maakPdf({ inPeriode, periode, naam, metGewicht: gewichtAan });
+    blob = await maakPdf({ inPeriode, periode, naam, metGewicht: gewichtAan, richtwaarde: richtwaarde() });
   } catch (fout) {
     console.error(fout);
     toast('De PDF kon niet worden gemaakt');

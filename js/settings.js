@@ -6,6 +6,7 @@
 // =============================================================================
 
 import { haalMeta, bewaarMeta } from './db.js';
+import { STANDAARD_RICHTWAARDE } from './validation.js';
 
 // px = lettergrootte van gewone tekst. Alles in de app is in `rem` opgemaakt,
 // dus knoppen en velden groeien vanzelf mee.
@@ -19,7 +20,15 @@ export const LETTERGROOTTES = [
 // naam: voor de groet op het startscherm. Staat alleen op het toestel, niet in
 // de code (die is openbaar op GitHub).
 // eigenKlachten: zelf toegevoegde klachtknoppen, bijv. ['eigen:Misselijk'] (zie klachten.js).
-export const STANDAARD = { lettergrootte: 'normaal', gewichtAan: false, naam: '', eigenKlachten: [] };
+// richtSys/richtDia: de stippellijnen in de bloeddrukgrafiek (zie validation.js).
+export const STANDAARD = {
+  lettergrootte: 'normaal',
+  gewichtAan: false,
+  naam: '',
+  eigenKlachten: [],
+  richtSys: STANDAARD_RICHTWAARDE.sys,
+  richtDia: STANDAARD_RICHTWAARDE.dia,
+};
 export const MAX_NAAM_LENGTE = 30;
 
 let huidige = { ...STANDAARD };
@@ -27,6 +36,11 @@ let huidige = { ...STANDAARD };
 /** De huidige instellingen (na `laadInstellingen`). */
 export function instellingen() {
   return huidige;
+}
+
+/** De ingestelde richtwaarde als { sys, dia }. */
+export function richtwaarde() {
+  return { sys: huidige.richtSys, dia: huidige.richtDia };
 }
 
 /** Leest de instellingen uit de database en past de lettergrootte toe. */

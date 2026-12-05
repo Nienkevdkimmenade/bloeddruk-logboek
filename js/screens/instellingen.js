@@ -5,6 +5,7 @@
 
 import { instellingen, wijzigInstelling, LETTERGROOTTES, MAX_NAAM_LENGTE } from '../settings.js';
 import { esc } from '../format.js';
+import { STANDAARD_RICHTWAARDE, valideerRichtwaarde } from '../validation.js';
 import { klachtLabel } from '../klachten.js';
 import { voegEigenKlachtToe, verwijderEigenKlacht } from '../eigen-klachten.js';
 import { sectieLabel, toast, icoon } from '../ui.js';
@@ -34,6 +35,23 @@ export async function render(el) {
             aria-checked="${inst.lettergrootte === l.code}">${l.label}</button>`).join('')}
       </div>
       <p class="voorbeeldtekst">Zo ziet de tekst eruit. <strong>135/85</strong></p>
+    </section>
+
+    <section class="kaart">
+      <h2 class="kaart__titel">Richtwaarde thuis</h2>
+      <p>De stippellijnen in de grafiek. Standaard is dat ${STANDAARD_RICHTWAARDE.sys}/${STANDAARD_RICHTWAARDE.dia}.
+        Heeft uw huisarts een andere waarde genoemd? Vul die hier in.</p>
+      <div class="richtvelden">
+        <label class="veld">Boven
+          <input name="richtSys" inputmode="numeric" enterkeyhint="next" maxlength="3" value="${inst.richtSys}">
+        </label>
+        <label class="veld">Onder
+          <input name="richtDia" inputmode="numeric" enterkeyhint="done" maxlength="3" value="${inst.richtDia}">
+        </label>
+      </div>
+      <p class="veldfout" role="alert" data-richtfout hidden></p>
+      <button type="button" class="knop knop--secundair knop--breed" data-actie="richt-standaard"
+        ${inst.richtSys === STANDAARD_RICHTWAARDE.sys && inst.richtDia === STANDAARD_RICHTWAARDE.dia ? 'hidden' : ''}>Terug naar ${STANDAARD_RICHTWAARDE.sys}/${STANDAARD_RICHTWAARDE.dia}</button>
     </section>
 
     <section class="kaart">
@@ -113,6 +131,36 @@ export async function render(el) {
       tekenEigenLijst();
       toast('Weggehaald');
     }
+  });
+
+  // Richtwaarde: bewaren zodra een veld wordt verlaten, maar alleen als beide kloppen.
+  const richtSys = el.querySelector('[name="richtSys"]');
+  const richtDia = el.querySelector('[name="richtDia"]');
+  const richtFout = el.querySelector('[data-richtfout]');
+  const standaardKnop = el.querySelector('[data-actie="richt-standaard"]');
+  const bewaarRichtwaarde = async (sys, dia) => {
+    await wijzigInstelling('richtSys', sys);
+    await wijzigInstelling('richtDia', dia);
+    standaardKnop.hidden = sys === STANDAARD_RICHTWAARDE.sys && dia === STANDAARD_RICHTWAARDE.dia;
+    toast(`Richtwaarde is nu ${sys}/${dia}`);
+  };
+  const controleerRichtwaarde = async () => {
+    const r = valideerRichtwaarde(richtSys.value, richtDia.value);
+    richtFout.hidden = !r.fout;
+    richtFout.textContent = r.fout ?? '';
+    if (r.fout) return;
+    const inst2 = instellingen();
+    if (r.sys !== inst2.richtSys || r.dia !== inst2.richtDia) await bewaarRichtwaarde(r.sys, r.dia);
+  };
+  richtSys.addEventListener('change', controleerRichtwaarde);
+  richtDia.addEventListener('change', controleerRichtwaarde);
+  richtSys.addEventListener('keydown', (e) => e.key === 'Enter' && richtDia.focus());
+  richtDia.addEventListener('keydown', (e) => e.key === 'Enter' && richtDia.blur());
+  standaardKnop.addEventListener('click', async () => {
+    richtSys.value = STANDAARD_RICHTWAARDE.sys;
+    richtDia.value = STANDAARD_RICHTWAARDE.dia;
+    richtFout.hidden = true;
+    await bewaarRichtwaarde(STANDAARD_RICHTWAARDE.sys, STANDAARD_RICHTWAARDE.dia);
   });
 
   // Back-up en overzicht. De knop staat uit zolang de actie bezig is (geen dubbele tik).

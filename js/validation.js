@@ -34,6 +34,27 @@ export const VERWIJZING_TEKST =
   'Maakt u zich zorgen of houden de klachten aan? Neem contact op met uw huisarts. ' +
   'Bij acute pijn op de borst of ernstige benauwdheid: bel 112.';
 
+// Richtwaarde thuismeting: de stippellijnen in de grafiek. Instelbaar in
+// Instellingen (bijv. als de huisarts een andere waarde noemt).
+export const STANDAARD_RICHTWAARDE = { sys: 135, dia: 85 };
+export const RICHTWAARDE_BEREIK = { sys: { min: 100, max: 200 }, dia: { min: 50, max: 130 } };
+
+/**
+ * Controleert een ingevulde richtwaarde. Geeft { sys, dia } of { fout }.
+ */
+export function valideerRichtwaarde(sysTekst, diaTekst) {
+  const sys = leesGetal(sysTekst);
+  const dia = leesGetal(diaTekst);
+  const { sys: bs, dia: bd } = RICHTWAARDE_BEREIK;
+  if (sys == null || dia == null || Number.isNaN(sys) || Number.isNaN(dia) || !Number.isInteger(sys) || !Number.isInteger(dia)) {
+    return { fout: 'Vul bij boven en onder een heel getal in.' };
+  }
+  if (sys < bs.min || sys > bs.max) return { fout: `Bovendruk moet tussen ${bs.min} en ${bs.max} liggen.` };
+  if (dia < bd.min || dia > bd.max) return { fout: `Onderdruk moet tussen ${bd.min} en ${bd.max} liggen.` };
+  if (sys <= dia) return { fout: 'De bovendruk moet hoger zijn dan de onderdruk.' };
+  return { sys, dia };
+}
+
 // Hoe ver in de toekomst mag een tijdstip liggen (klok van het toestel kan iets afwijken)?
 const TOEKOMST_MARGE_MS = 10 * 60 * 1000;
 
