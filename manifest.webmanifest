@@ -1,6 +1,6 @@
 {
-  "name": "Mijn bloeddruk",
-  "short_name": "Bloeddruk",
+  "name": "Rianne's pressure",
+  "short_name": "Rianne's pressure",
   "description": "Persoonlijk logboek voor bloeddruk, hartslag en klachten.",
   "lang": "nl",
   "start_url": "./#invoeren",
