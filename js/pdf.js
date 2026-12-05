@@ -17,7 +17,7 @@
 import { samenvatting, ochtendAvond, grafiekPunten, gemiddeldeReadings, gewichtSamenvatting, klachtVerband, opOfBovenRichtwaarde, OCHTEND_TOT, AVOND_VANAF, KLACHT_KOPPEL_UREN } from './stats.js';
 import { klachtLabel, echteKlachten } from './klachten.js';
 import { formatKg, formatTijd, pdfTekst } from './format.js';
-import { laadChartJs, tijdVenster, klachtPunten, bloeddrukGrafiek, KLEUREN } from './grafiek.js';
+import { laadChartJs, klachtPunten, bloeddrukGrafiek, KLEUREN } from './grafiek.js';
 
 const DISCLAIMER = 'Dit is een logboek, geen medisch hulpmiddel. Waarden zijn thuis gemeten.';
 const MARGE = 15; // mm
@@ -61,11 +61,12 @@ async function grafiekPlaatje(metingen, inPeriode, dagen, richtwaarde) {
   document.body.append(houder);
   try {
     const punten = grafiekPunten(metingen);
-    const venster = tijdVenster(punten.map((p) => p.t), dagen);
+    const nu = Date.now();
+    const bereik = { begin: dagen == null ? -Infinity : nu - dagen * 864e5, eind: nu };
     const grafiek = bloeddrukGrafiek(Chart, canvas, {
       punten,
       klachten: klachtPunten(inPeriode),
-      venster,
+      bereik,
       richtwaarde,
       extraOpties: { devicePixelRatio: 2, events: [] },
     });

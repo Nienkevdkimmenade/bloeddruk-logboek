@@ -2,8 +2,9 @@
 // screens/trends.js — grafieken en statistieken over een gekozen periode.
 //
 // Opbouw van het scherm:
-//   periodeknoppen (7 dagen / 30 dagen / 90 dagen / Alles)
-//   1. Bloeddrukgrafiek (+ stippellijnen 135/85 en klachten als driehoekjes)
+//   periodeknoppen (7 dagen / 30 dagen / 90 dagen / Alles / Zelf kiezen)
+//   keuze voor de x-as (elke meting, per dag/week/maand, tijdstip van de dag)
+//   1. Bloeddrukgrafiek (+ stippellijnen richtwaarde en klachten als driehoekjes)
 //   2. Hartslaggrafiek
 //   3. Tabel gemiddeld / laagst / hoogst
 //   4. Ochtend en avond
@@ -16,9 +17,10 @@ import { alleEntries } from '../db.js';
 import { instellingen, richtwaarde } from '../settings.js';
 import {
   PERIODES,
+  XAS_KEUZES,
   OCHTEND_TOT,
   AVOND_VANAF,
-  filterPeriode,
+  filterBereik,
   samenvatting,
   ochtendAvond,
   grafiekPunten,
@@ -28,42 +30,98 @@ import {
   gewichtSamenvatting,
 } from '../stats.js';
 import { klachtLabel } from '../klachten.js';
-import { formatKg, esc } from '../format.js';
+import { formatKg, esc, naarDatumInput, uitInputs } from '../format.js';
 import { sectieLabel } from '../ui.js';
-import { KLEUREN, laadChartJs, tijdVenster, klachtPunten, bloeddrukGrafiek, hartslagGrafiek, gewichtGrafiek } from '../grafiek.js';
+import { KLEUREN, laadChartJs, klachtPunten, bloeddrukGrafiek, hartslagGrafiek, gewichtGrafiek } from '../grafiek.js';
 
-// Gekozen periode blijft bewaard zolang de app open is.
+const DAG_MS = 24 * 60 * 60 * 1000;
+const EIGEN = 'eigen'; // code voor "Zelf kiezen"
+const datumMetJaar = new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' });
+
+// Keuzes blijven bewaard zolang de app open is.
 let gekozenPeriode = '30';
+let gekozenXas = 'meting';
+let eigenVan = naarDatumInput(new Date(Date.now() - 30 * DAG_MS)); // 'jjjj-mm-dd'
+let eigenTot = naarDatumInput(new Date());
 // Actieve grafieken; die ruimen we op voordat we nieuwe tekenen.
 let grafieken = [];
 
+/**
+ * Het gekozen bereik in ms.
+ * filter: welke entries tellen mee. grafiek: begin/eind van de x-as.
+ */
+function gekozenBereik(nu = Date.now()) {
+  if (gekozenPeriode === EIGEN) {
+    const begin = uitInputs(eigenVan, '00:00').getTime();
+    const eind = uitInputs(eigenTot, '00:00').getTime() + DAG_MS - 1; // t/m het einde van die dag
+    return { filter: { begin, eind }, grafiek: { begin, eind: Math.min(eind, nu) } };
+  }
+  const dagen = PERIODES.find((p) => p.code === gekozenPeriode).dagen;
+  const begin = dagen == null ? -Infinity : nu - dagen * DAG_MS;
+  return { filter: { begin, eind: Infinity }, grafiek: { begin, eind: nu } };
+}
+
 export async function render(el) {
   const entries = await alleEntries();
-  const periode = PERIODES.find((p) => p.code === gekozenPeriode);
-  const inPeriode = filterPeriode(entries, periode.dagen);
+  const bereik = gekozenBereik();
+  const inPeriode = filterBereik(entries, bereik.filter.begin, bereik.filter.eind);
   const metingen = inPeriode.filter((e) => e.type === 'meting');
   const wegingen = instellingen().gewichtAan ? inPeriode.filter((e) => e.type === 'gewicht') : [];
+  const vandaag = naarDatumInput(new Date());
 
   el.innerHTML = `
     ${sectieLabel('01', 'Trends')}
     <h1 class="kop">Uw <em>trends</em></h1>
 
     <div class="periodes" role="radiogroup" aria-label="Periode">
-      ${PERIODES.map((p) => `<button type="button" class="keuze" role="radio" data-periode="${p.code}"
+      ${[...PERIODES, { code: EIGEN, label: 'Zelf kiezen' }].map((p) => `<button type="button" class="keuze" role="radio" data-periode="${p.code}"
           aria-checked="${p.code === gekozenPeriode}">${p.label}</button>`).join('')}
     </div>
 
-    ${metingen.length === 0 ? legeStaat(periode, entries.length > 0) : metingenKaarten(metingen, inPeriode)}
+    <div class="datumfilter" ${gekozenPeriode === EIGEN ? '' : 'hidden'}>
+      <label class="veld">Van
+        <input type="date" name="van" value="${eigenVan}" max="${vandaag}">
+      </label>
+      <label class="veld">Tot en met
+        <input type="date" name="tot" value="${eigenTot}" max="${vandaag}">
+      </label>
+    </div>
+
+    <label class="veld xaskeuze">Grafiek tonen als
+      <select name="xas">
+        ${XAS_KEUZES.map((k) => `<option value="${k.code}" ${k.code === gekozenXas ? 'selected' : ''}>${k.label}</option>`).join('')}
+      </select>
+    </label>
+
+    ${metingen.length === 0 ? legeStaat(entries.length > 0) : metingenKaarten(metingen, inPeriode)}
     ${wegingen.length ? gewichtKaart(wegingen) : ''}
   `;
 
+  // Scherm opnieuw opbouwen na een andere keuze.
+  const opnieuw = async () => {
+    const naTonen = await render(el);
+    naTonen();
+  };
   el.querySelectorAll('[data-periode]').forEach((knop) =>
-    knop.addEventListener('click', async () => {
+    knop.addEventListener('click', () => {
       gekozenPeriode = knop.dataset.periode;
-      const naTonen = await render(el); // scherm opnieuw opbouwen met de nieuwe periode
-      naTonen();
+      opnieuw();
     })
   );
+  el.querySelector('[name="xas"]').addEventListener('change', (e) => {
+    gekozenXas = e.target.value;
+    opnieuw();
+  });
+  const van = el.querySelector('[name="van"]');
+  const tot = el.querySelector('[name="tot"]');
+  const datumGewijzigd = () => {
+    if (!van.value || !tot.value) return; // half ingevuld: nog even wachten
+    // Omgedraaid ingevuld? Dan wisselen we ze om.
+    [eigenVan, eigenTot] = van.value <= tot.value ? [van.value, tot.value] : [tot.value, van.value];
+    opnieuw();
+  };
+  van.addEventListener('change', datumGewijzigd);
+  tot.addEventListener('change', datumGewijzigd);
 
   // Grafieken pas tekenen als het scherm zichtbaar is (Chart.js moet de maat weten).
   return async () => {
@@ -81,27 +139,34 @@ export async function render(el) {
     Chart.defaults.font.family = "'Atkinson Hyperlegible', system-ui, sans-serif";
     Chart.defaults.color = KLEUREN.tekstZacht;
 
+    const gemeen = { bereik: bereik.grafiek, xas: gekozenXas };
     if (metingen.length) {
       const punten = grafiekPunten(metingen);
-      const venster = tijdVenster(punten.map((p) => p.t), periode.dagen);
-      grafieken.push(bloeddrukGrafiek(Chart, el.querySelector('#grafiek-bloeddruk'), { punten, klachten: klachtPunten(inPeriode), venster, richtwaarde: richtwaarde() }));
-      grafieken.push(hartslagGrafiek(Chart, el.querySelector('#grafiek-hartslag'), { punten, venster }));
+      grafieken.push(bloeddrukGrafiek(Chart, el.querySelector('#grafiek-bloeddruk'), { ...gemeen, punten, klachten: klachtPunten(inPeriode), richtwaarde: richtwaarde() }));
+      grafieken.push(hartslagGrafiek(Chart, el.querySelector('#grafiek-hartslag'), { ...gemeen, punten }));
     }
     if (wegingen.length) {
-      const venster = tijdVenster(wegingen.map((w) => new Date(w.datetime).getTime()), periode.dagen);
-      grafieken.push(gewichtGrafiek(Chart, el.querySelector('#grafiek-gewicht'), { wegingen, venster }));
+      grafieken.push(gewichtGrafiek(Chart, el.querySelector('#grafiek-gewicht'), { ...gemeen, wegingen }));
     }
   };
 }
 
 // --- Onderdelen ------------------------------------------------------------------
 
-function legeStaat(periode, heeftIetsOoit) {
-  const tekst = !heeftIetsOoit
-    ? 'Zodra u metingen invoert, ziet u hier hoe uw bloeddruk en hartslag verlopen.'
-    : periode.dagen
-      ? `Geen metingen in de afgelopen ${periode.dagen} dagen. Kies hierboven een langere periode.`
-      : 'Er zijn nog geen metingen.';
+/** Korte uitleg onder de bloeddrukgrafiek, passend bij de gekozen x-as. */
+function xasUitleg() {
+  if (gekozenXas === 'tijdstip') return 'Alle dagen over elkaar: elk bolletje is een meting, links vroeg op de dag, rechts laat. Tik op een bolletje voor de datum.';
+  if (gekozenXas === 'meting') return 'Tik op de grafiek om de waarden van een meting te zien.';
+  return `Elk bolletje is het gemiddelde van een ${gekozenXas}. Tik erop om te zien over hoeveel metingen.`;
+}
+
+function legeStaat(heeftIetsOoit) {
+  let tekst = 'Zodra u metingen invoert, ziet u hier hoe uw bloeddruk en hartslag verlopen.';
+  if (heeftIetsOoit && gekozenPeriode === EIGEN) {
+    tekst = `Geen metingen van ${datumMetJaar.format(uitInputs(eigenVan, '00:00'))} tot en met ${datumMetJaar.format(uitInputs(eigenTot, '00:00'))}. Kies andere datums.`;
+  } else if (heeftIetsOoit && gekozenPeriode !== 'alles') {
+    tekst = `Geen metingen in de afgelopen ${gekozenPeriode} dagen. Kies hierboven een langere periode.`;
+  }
   return `<section class="kaart kaart--zacht"><h2 class="kaart__titel">Nog geen gegevens</h2><p>${tekst}</p></section>`;
 }
 
@@ -125,7 +190,7 @@ function metingenKaarten(metingen, inPeriode) {
         <canvas id="grafiek-bloeddruk" role="img"
           aria-label="Grafiek van boven- en onderdruk. Gemiddeld ${s.gem.sys} over ${s.gem.dia}."></canvas>
       </div>
-      <p class="hint">Tik op de grafiek om de waarden van een meting te zien.</p>
+      <p class="hint">${xasUitleg()}</p>
     </section>
 
     <section class="kaart">

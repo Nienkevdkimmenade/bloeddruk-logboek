@@ -1,9 +1,9 @@
 // Tests voor klachten bij metingen, richtwaarde en het tijdvenster — draai met: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { klachtVerband, opOfBovenRichtwaarde } from '../js/stats.js';
+import { klachtVerband, opOfBovenRichtwaarde, groepeerPerPeriode, periodeBegin, filterBereik, uurVanDag } from '../js/stats.js';
 import { valideerRichtwaarde } from '../js/validation.js';
-import { tijdVenster, MIN_VENSTER_DAGEN } from '../js/grafiek.js';
+import { tijdVenster, datumStreepjes } from '../js/grafiek.js';
 
 const UUR = 3600e3;
 const DAG = 24 * UUR;
@@ -55,14 +55,51 @@ test('valideerRichtwaarde', () => {
   assert.ok(valideerRichtwaarde('100', '100').fout);
 });
 
-test('tijdVenster: punten niet tegen de rand, geen lege weken links', () => {
+test('tijdVenster: punten niet tegen de rand, weinig metingen in het midden', () => {
   const nu = t0 + 30 * DAG;
   // Twee metingen vandaag, periode 30 dagen
-  const v = tijdVenster([nu - 2 * UUR, nu - UUR], 30, nu);
+  const v = tijdVenster([nu - 2 * UUR, nu - UUR], { begin: nu - 30 * DAG, eind: nu });
   assert.ok(v.xMax > nu, 'ruimte rechts van de laatste meting');
-  assert.ok(v.xMax - v.xMin >= MIN_VENSTER_DAGEN * DAG - 1);
-  assert.ok(v.xMax - v.xMin < 3 * DAG, 'niet 30 dagen leeg');
+  assert.ok(Math.abs(v.xMax - v.xMin - 2 * DAG) < 1, 'twee dagen breed');
+  assert.ok(Math.abs((v.xMin + v.xMax) / 2 - (nu - UUR)) < UUR, 'metingen in het midden');
   // Metingen over 60 dagen, periode 30 → begint rond 30 dagen terug
-  const lang = tijdVenster([nu - 60 * DAG, nu - DAG], 30, nu);
+  const lang = tijdVenster([nu - 60 * DAG, nu - DAG], { begin: nu - 30 * DAG, eind: nu });
   assert.ok(lang.xMin < nu - 30 * DAG && lang.xMin > nu - 33 * DAG);
+  // Zelf gekozen periode in het verleden: eindigt bij de laatste meting, niet bij vandaag
+  const oud = tijdVenster([nu - 20 * DAG, nu - 15 * DAG], { begin: nu - 21 * DAG, eind: nu - 14 * DAG });
+  assert.ok(oud.xMax < nu - 13 * DAG);
+});
+
+test('periodeBegin: dag, week (maandag) en maand', () => {
+  const woensdag = new Date(2026, 11, 2, 15, 30).getTime(); // wo 2 dec 2026
+  assert.equal(periodeBegin(woensdag, 'dag'), new Date(2026, 11, 2).getTime());
+  assert.equal(periodeBegin(woensdag, 'week'), new Date(2026, 10, 30).getTime()); // ma 30 nov
+  assert.equal(periodeBegin(woensdag, 'maand'), new Date(2026, 11, 1).getTime());
+});
+
+test('groepeerPerPeriode middelt per dag en telt het aantal', () => {
+  const p = (d, u, sys) => ({ t: new Date(2026, 11, d, u).getTime(), sys, dia: 80, pulse: 70 });
+  const g = groepeerPerPeriode([p(1, 8, 140), p(1, 20, 130), p(2, 8, 120)], 'dag', ['sys', 'dia', 'pulse']);
+  assert.equal(g.length, 2);
+  assert.deepEqual([g[0].sys, g[0].aantal, g[1].sys], [135, 2, 120]);
+  assert.equal(g[0].t, new Date(2026, 11, 1, 12).getTime()); // midden van de dag
+  const kg = groepeerPerPeriode([{ t: g[0].t, kg: 72.4 }, { t: g[0].t, kg: 72.7 }], 'week', ['kg'], 1);
+  assert.equal(kg[0].kg, 72.6);
+});
+
+test('filterBereik en uurVanDag', () => {
+  const e = (d) => ({ datetime: new Date(2026, 11, d, 12).toISOString() });
+  const lijst = [e(1), e(5), e(10)];
+  assert.equal(filterBereik(lijst, new Date(2026, 11, 2).getTime(), new Date(2026, 11, 10, 23, 59).getTime()).length, 2);
+  assert.equal(uurVanDag(new Date(2026, 11, 1, 8, 30).getTime()), 8.5);
+});
+
+test('datumStreepjes: niet te veel, en grover bij een lange periode', () => {
+  const begin = new Date(2026, 0, 1).getTime();
+  const kort = datumStreepjes(begin, begin + 3 * DAG, 'meting');
+  assert.equal(kort.eenheid, 'dag');
+  const lang = datumStreepjes(begin, begin + 365 * DAG, 'meting');
+  assert.equal(lang.eenheid, 'maand');
+  assert.ok(lang.waarden.length <= 6);
+  assert.ok(datumStreepjes(begin, begin + 60 * DAG, 'week').waarden.every((t) => new Date(t).getDay() === 1 || new Date(t).getDate() === 1));
 });

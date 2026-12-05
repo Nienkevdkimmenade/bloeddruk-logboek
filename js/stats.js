@@ -183,3 +183,72 @@ export function opOfBovenRichtwaarde(metingen, richtwaarde) {
     totaal: punten.length,
   };
 }
+
+// --- Datumfilter en x-as-keuzes (Trends) -----------------------------------------------
+
+/** Wat kan er op de x-as van de grafieken? */
+export const XAS_KEUZES = [
+  { code: 'meting', label: 'Elke meting' },
+  { code: 'dag', label: 'Per dag' },
+  { code: 'week', label: 'Per week' },
+  { code: 'maand', label: 'Per maand' },
+  { code: 'tijdstip', label: 'Tijdstip van de dag' },
+];
+
+/** Entries tussen begin en eind (beide in ms, grenzen tellen mee). */
+export function filterBereik(entries, begin, eind) {
+  return entries.filter((e) => {
+    const t = Date.parse(e.datetime);
+    return t >= begin && t <= eind;
+  });
+}
+
+/**
+ * Begin van de dag / week (maandag) / maand waarin tijdstip t valt, in lokale tijd.
+ * Geeft ms terug.
+ */
+export function periodeBegin(t, eenheid) {
+  const d = new Date(t);
+  d.setHours(0, 0, 0, 0);
+  if (eenheid === 'week') d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); // terug naar maandag
+  if (eenheid === 'maand') d.setDate(1);
+  return d.getTime();
+}
+
+/** Begin van de VOLGENDE dag / week / maand na `begin` (lokale tijd, dus zomertijd gaat goed). */
+export function volgendeBegin(begin, eenheid) {
+  const d = new Date(begin);
+  if (eenheid === 'dag') d.setDate(d.getDate() + 1);
+  if (eenheid === 'week') d.setDate(d.getDate() + 7);
+  if (eenheid === 'maand') d.setMonth(d.getMonth() + 1);
+  return d.getTime();
+}
+
+/**
+ * Groepeert punten per dag, week of maand en neemt per groep het gemiddelde.
+ * punten: [{ t, ...waarden }]   velden: welke waarden middelen, bijv. ['sys','dia','pulse']
+ * Geeft (oudste eerst) [{ t: midden van de periode, begin, eind, aantal, ...gemiddelden }].
+ */
+export function groepeerPerPeriode(punten, eenheid, velden, decimalen = 0) {
+  const groepen = new Map();
+  for (const p of punten) {
+    const begin = periodeBegin(p.t, eenheid);
+    if (!groepen.has(begin)) groepen.set(begin, []);
+    groepen.get(begin).push(p);
+  }
+  const factor = 10 ** decimalen;
+  return [...groepen.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([begin, groep]) => {
+      const eind = volgendeBegin(begin, eenheid);
+      const uit = { t: (begin + eind) / 2, begin, eind, aantal: groep.length };
+      for (const v of velden) uit[v] = Math.round((groep.reduce((s, p) => s + p[v], 0) / groep.length) * factor) / factor;
+      return uit;
+    });
+}
+
+/** Tijdstip als uren sinds middernacht, bijv. 08:30 → 8.5 (lokale tijd). */
+export function uurVanDag(t) {
+  const d = new Date(t);
+  return d.getHours() + d.getMinutes() / 60;
+}

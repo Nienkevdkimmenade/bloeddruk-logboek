@@ -13,6 +13,7 @@
 
 import { formatTijd, formatKg } from './format.js';
 import { klachtLabel, echteKlachten } from './klachten.js';
+import { groepeerPerPeriode, periodeBegin, volgendeBegin, uurVanDag } from './stats.js';
 
 // Kleur per grootheid. Verander je er een, houd dan de volgorde/contrast in de gaten.
 export const KLEUREN = {
@@ -89,14 +90,122 @@ const eindLabels = {
   },
 };
 
+// --- De x-as -------------------------------------------------------------------------
+// xas (zie stats.XAS_KEUZES):
+//   'meting'   elk meetmoment op zijn eigen datum en tijd
+//   'dag' | 'week' | 'maand'   één punt per dag/week/maand (het gemiddelde)
+//   'tijdstip' x-as van 0:00 tot 24:00 (alle dagen over elkaar heen)
+
+const GEGROEPEERD = ['dag', 'week', 'maand'];
+
+// Hoe breed is de x-as minstens (in dagen), zodat de punten niet tegen de rand staan?
+export const MIN_VENSTER_DAGEN = { meting: 2, dag: 2, week: 21, maand: 92 };
+
+const maandJaar = new Intl.DateTimeFormat('nl-NL', { month: 'short', year: 'numeric' });
+const maandLang = new Intl.DateTimeFormat('nl-NL', { month: 'long', year: 'numeric' });
+
+/**
+ * Bepaalt het tijdvenster van de x-as: van de eerste tot de laatste meting
+ * (of tot `eind`, meestal nu), met aan beide kanten wat ruimte, zodat de punten
+ * niet tegen de rand plakken. Het venster begint nooit vóór `begin` (het begin
+ * van de gekozen periode), maar ook niet weken vóór de eerste meting.
+ * Weinig metingen dicht bij elkaar komen in het midden te staan.
+ */
+export function tijdVenster(tijden, { begin = -Infinity, eind = Date.now(), minDagen = MIN_VENSTER_DAGEN.meting } = {}) {
+  const eerste = Math.max(Math.min(...tijden), begin);
+  const laatste = Math.max(...tijden, eind);
+  const marge = Math.max((laatste - eerste) * 0.05, DAG_MS / 4); // 5% ruimte, minstens 6 uur
+  const minBreedte = minDagen * DAG_MS;
+  if (laatste - eerste + 2 * marge < minBreedte) {
+    const midden = (eerste + laatste) / 2;
+    return { xMin: midden - minBreedte / 2, xMax: midden + minBreedte / 2 };
+  }
+  return { xMin: eerste - marge, xMax: laatste + marge };
+}
+
+/** Het venster voor een x-as-keuze. bereik: { begin, eind } van de gekozen periode. */
+function vensterVoor(xas, tijden, bereik) {
+  if (xas === 'tijdstip') return { xMin: 0, xMax: 24 };
+  return tijdVenster(tijden, { ...bereik, minDagen: MIN_VENSTER_DAGEN[xas] ?? MIN_VENSTER_DAGEN.meting });
+}
+
+/**
+ * De streepjes met datums op de x-as. We beginnen bij de eenheid van de
+ * keuze (dag/week/maand) en gaan een stap grover als er te veel zijn.
+ * Geeft { waarden: [ms, ...], eenheid }.
+ */
+export function datumStreepjes(xMin, xMax, xas, maxAantal = 5) {
+  const volgorde = ['dag', 'week', 'maand'];
+  let i = Math.max(0, volgorde.indexOf(xas === 'meting' ? 'dag' : xas));
+  for (;;) {
+    const eenheid = volgorde[i];
+    const waarden = [];
+    let t = periodeBegin(xMin, eenheid);
+    if (t < xMin) t = volgendeBegin(t, eenheid);
+    for (; t <= xMax && waarden.length < 500; t = volgendeBegin(t, eenheid)) waarden.push(t);
+    if (waarden.length <= maxAantal * 3 || i === volgorde.length - 1) {
+      const stap = Math.ceil(waarden.length / maxAantal); // te veel? sla er een paar over
+      return { waarden: waarden.filter((_, n) => n % stap === 0), eenheid };
+    }
+    i++;
+  }
+}
+
+/** Hoeveel labels passen er naast elkaar op de x-as? (labelbreedte ≈ lettergrootte × tekens) */
+function pastAantal(chart, letter, tekens) {
+  const breedte = chart.width - letter * 3; // min de ruimte voor de y-as
+  return Math.max(2, Math.min(6, Math.floor(breedte / (letter * tekens * 0.62 + 12))));
+}
+
+function xAs(xas, xMin, xMax, letter) {
+  const basis = { type: 'linear', min: xMin, max: xMax, grid: { display: false }, border: { color: '#b8c6d6' } };
+  const stijl = { color: KLEUREN.tekstZacht, font: { size: letter }, maxRotation: 0, autoSkip: false };
+  if (xas === 'tijdstip') {
+    return {
+      ...basis,
+      ticks: { ...stijl, stepSize: 6, callback: (uur) => `${uur}:00` },
+      // Elke 6 uur als het past, anders elke 12 uur.
+      afterBuildTicks: (as) => {
+        const stap = pastAantal(as.chart, letter, 5) >= 5 ? 6 : 12;
+        as.ticks = [0, 6, 12, 18, 24].filter((u) => u % stap === 0).map((value) => ({ value }));
+      },
+    };
+  }
+  let tickEenheid = 'dag';
+  return {
+    ...basis,
+    ticks: {
+      ...stijl,
+      stepSize: (xMax - xMin) / 4, // wordt hieronder vervangen door nette datums
+      callback: (t) => (tickEenheid === 'maand' ? maandJaar.format(t) : datumKort.format(t)),
+    },
+    afterBuildTicks: (as) => {
+      const { waarden, eenheid } = datumStreepjes(as.min, as.max, xas, pastAantal(as.chart, letter, 8));
+      tickEenheid = eenheid;
+      as.ticks = waarden.map((value) => ({ value }));
+    },
+  };
+}
+
+/** Titel boven de uitleg als je op een punt tikt. */
+function tooltipTitel(raw, xas) {
+  if (!raw?.t) return '';
+  if (raw.begin != null) {
+    if (xas === 'dag') return datumLang.format(raw.begin);
+    if (xas === 'week') return `Week van ${datumLang.format(raw.begin)}`;
+    if (xas === 'maand') return maandLang.format(raw.begin);
+  }
+  return `${datumLang.format(raw.t)} ${formatTijd(new Date(raw.t))}`;
+}
+
 /** Gezamenlijke instellingen voor alle grafieken. */
-function basisOpties({ xMin, xMax, yMin, yMax, eenheid }) {
+function basisOpties({ xMin, xMax, yMin, yMax, eenheid, xas }) {
   const letter = grafiekLetter();
   return {
     responsive: true,
     maintainAspectRatio: false,
     animation: false,
-    layout: { padding: { top: letter * 2.4, right: 8 } }, // ruimte voor eindlabels
+    layout: { padding: { top: xas === 'tijdstip' ? 8 : letter * 2.4, right: 8 } }, // ruimte voor eindlabels
     interaction: { mode: 'nearest', axis: 'x', intersect: false }, // tik ergens → dichtstbijzijnde moment
     plugins: {
       legend: { display: false }, // eigen HTML-legenda boven de grafiek
@@ -104,44 +213,27 @@ function basisOpties({ xMin, xMax, yMin, yMax, eenheid }) {
         backgroundColor: '#ffffff',
         titleColor: KLEUREN.tekst,
         bodyColor: KLEUREN.tekst,
+        footerColor: KLEUREN.tekstZacht,
         borderColor: '#b8c6d6',
         borderWidth: 1,
         padding: 12,
         titleFont: { size: letter, weight: '700' },
         bodyFont: { size: letter },
+        footerFont: { size: letter, weight: '400' },
         boxPadding: 6,
         filter: (item) => !item.dataset.geenTooltip,
         callbacks: {
-          title: (items) => {
-            const t = items[0]?.parsed.x;
-            return t == null ? '' : `${datumLang.format(t)} ${formatTijd(new Date(t))}`;
-          },
+          title: (items) => tooltipTitel(items[0]?.raw, xas),
           label: (item) => (item.dataset.tooltipTekst ? item.dataset.tooltipTekst(item) : `${item.dataset.label}: ${item.formattedValue} ${eenheid}`),
+          footer: (items) => {
+            const raw = items.find((i) => i.raw?.begin != null)?.raw;
+            return raw ? `Gemiddelde van ${raw.aantal} keer` : '';
+          },
         },
       },
     },
     scales: {
-      x: {
-        type: 'linear',
-        min: xMin,
-        max: xMax,
-        grid: { display: false },
-        border: { color: '#b8c6d6' },
-        // Vaste stappen in hele dagen (1, 2, 7, 14, ... dagen), zodat de datums netjes zijn.
-        ticks: {
-          color: KLEUREN.tekstZacht,
-          font: { size: letter },
-          stepSize: dagStap(xMax - xMin),
-          maxRotation: 0,
-          autoSkip: true,
-          callback: (t) => datumKort.format(t),
-        },
-        afterBuildTicks: (as) => {
-          // Chart.js rekent vanaf 1-1-1970 UTC; schuif de streepjes naar lokale middernacht.
-          const verschuiving = new Date(as.min).getTimezoneOffset() * 60 * 1000;
-          as.ticks = as.ticks.map((t) => ({ value: t.value + verschuiving })).filter((t) => t.value >= as.min && t.value <= as.max);
-        },
-      },
+      x: xAs(xas, xMin, xMax, letter),
       y: {
         min: yMin,
         max: yMax,
@@ -153,12 +245,18 @@ function basisOpties({ xMin, xMax, yMin, yMax, eenheid }) {
   };
 }
 
-/** Kiest een stapgrootte voor de datums: ongeveer 3 à 4 datums op de as. */
-function dagStap(bereikMs) {
-  const dagen = bereikMs / DAG_MS;
-  const stap = [1, 2, 7, 14, 30, 61, 91, 182, 365].find((s) => dagen / s <= 4) ?? 365;
-  return stap * DAG_MS;
+/**
+ * Zet punten [{ t, ...waarden }] om voor de gekozen x-as: groeperen per
+ * dag/week/maand, of het tijdstip van de dag als x. Elk punt krijgt een `x`.
+ */
+function puntenVoorXas(punten, xas, velden, decimalen = 0) {
+  if (GEGROEPEERD.includes(xas)) return groepeerPerPeriode(punten, xas, velden, decimalen).map((p) => ({ ...p, x: p.t }));
+  if (xas === 'tijdstip') return punten.map((p) => ({ ...p, x: uurVanDag(p.t) })).sort((a, b) => a.x - b.x);
+  return [...punten].sort((a, b) => a.t - b.t).map((p) => ({ ...p, x: p.t }));
 }
+
+/** Datapunten voor één lijn: x, y en (voor de uitleg) het echte tijdstip en aantal. */
+const reeks = (punten, veld) => punten.map((p) => ({ x: p.x, y: p[veld], t: p.t, begin: p.begin, aantal: p.aantal }));
 
 /** Een lijn-dataset in de huisstijl. Bij veel punten worden de bolletjes kleiner. */
 function lijn(label, kleur, punten, extra = {}) {
@@ -178,6 +276,10 @@ function lijn(label, kleur, punten, extra = {}) {
   };
 }
 
+/** Bij 'tijdstip' alleen losse punten (geen lijn), en geen eindlabels. */
+const losOfLijn = (xas) => (xas === 'tijdstip' ? { showLine: false, eindLabel: undefined } : {});
+const plugins = (xas) => (xas === 'tijdstip' ? [] : [eindLabels]);
+
 /** Een horizontale stippellijn (richtwaarde). */
 function stippellijn(waarde, xMin, xMax) {
   return {
@@ -193,43 +295,23 @@ function stippellijn(waarde, xMin, xMax) {
   };
 }
 
-// Het venster is minstens zoveel dagen breed, zodat een paar metingen op één
-// dag niet als een streep tegen de rand staan.
-export const MIN_VENSTER_DAGEN = 2;
-
-/**
- * Bepaalt het tijdvenster van de x-as: van de eerste tot de laatste meting
- * (of tot nu), met aan beide kanten wat ruimte, zodat de punten niet tegen de
- * rand plakken. Bij een gekozen periode (7/30/90 dagen) begint het venster
- * nooit vóór het begin van die periode, maar ook niet weken vóór de eerste
- * meting: lege ruimte links laten we weg.
- */
-export function tijdVenster(tijden, dagen, nu = Date.now()) {
-  const periodeBegin = dagen != null ? nu - dagen * DAG_MS : -Infinity;
-  const eerste = Math.max(Math.min(...tijden), periodeBegin);
-  const eind = Math.max(...tijden, nu);
-  const marge = Math.max((eind - eerste) * 0.05, DAG_MS / 4); // 5% ruimte, minstens 6 uur
-  const minBreedte = MIN_VENSTER_DAGEN * DAG_MS;
-  if (eind - eerste + 2 * marge < minBreedte) {
-    // Weinig metingen dicht bij elkaar: zet ze midden in de grafiek.
-    const midden = (eerste + eind) / 2;
-    return { xMin: midden - minBreedte / 2, xMax: midden + minBreedte / 2 };
-  }
-  return { xMin: eerste - marge, xMax: eind + marge };
-}
-
 /**
  * Bloeddrukgrafiek: boven- en onderdruk, stippellijnen op de richtwaarde
  * (instelbaar, standaard 135/85) en klachten als driehoekjes onderaan.
- * richtwaarde: { sys, dia }
- * punten:  [{ t, sys, dia, aantal }]       (uit stats.grafiekPunten)
+ * punten:   [{ t, sys, dia, pulse, aantal }]   (uit stats.grafiekPunten)
  * klachten: [{ t, labels: ['Hoofdpijn'] }]
+ * bereik:   { begin, eind } van de gekozen periode (ms)
+ * xas:      zie bovenaan dit blok
+ * richtwaarde: { sys, dia }
  */
-export function bloeddrukGrafiek(Chart, canvas, { punten, klachten, venster, richtwaarde, extraOpties = {} }) {
-  const alle = punten.flatMap((p) => [p.sys, p.dia]).concat(richtwaarde.sys, richtwaarde.dia);
+export function bloeddrukGrafiek(Chart, canvas, { punten, klachten, bereik, xas = 'meting', richtwaarde, extraOpties = {} }) {
+  const p = puntenVoorXas(punten, xas, ['sys', 'dia', 'pulse']);
+  const venster = vensterVoor(xas, p.map((q) => q.x), bereik);
+  const alle = p.flatMap((q) => [q.sys, q.dia]).concat(richtwaarde.sys, richtwaarde.dia);
   const yMin = Math.min(50, Math.floor((Math.min(...alle) - 10) / 10) * 10);
   const yMax = Math.max(170, Math.ceil((Math.max(...alle) + 10) / 10) * 10);
   const klachtY = yMin + (yMax - yMin) * 0.04;
+  const klachtX = (t) => (xas === 'tijdstip' ? uurVanDag(t) : t);
 
   return new Chart(canvas, {
     type: 'line',
@@ -237,11 +319,11 @@ export function bloeddrukGrafiek(Chart, canvas, { punten, klachten, venster, ric
       datasets: [
         stippellijn(richtwaarde.sys, venster.xMin, venster.xMax),
         stippellijn(richtwaarde.dia, venster.xMin, venster.xMax),
-        lijn('Boven', KLEUREN.sys, punten.map((p) => ({ x: p.t, y: p.sys })), { eindLabel: 'Boven' }),
-        lijn('Onder', KLEUREN.dia, punten.map((p) => ({ x: p.t, y: p.dia })), { eindLabel: 'Onder' }),
+        lijn('Boven', KLEUREN.sys, reeks(p, 'sys'), { eindLabel: 'Boven', ...losOfLijn(xas) }),
+        lijn('Onder', KLEUREN.dia, reeks(p, 'dia'), { eindLabel: 'Onder', ...losOfLijn(xas) }),
         {
           label: 'Klacht',
-          data: klachten.map((k) => ({ x: k.t, y: klachtY, labels: k.labels })),
+          data: klachten.map((k) => ({ x: klachtX(k.t), y: klachtY, t: k.t, labels: k.labels })),
           showLine: false,
           pointStyle: 'triangle',
           pointRadius: 8,
@@ -254,35 +336,40 @@ export function bloeddrukGrafiek(Chart, canvas, { punten, klachten, venster, ric
         },
       ],
     },
-    options: { ...basisOpties({ ...venster, yMin, yMax, eenheid: 'mmHg' }), ...extraOpties },
-    plugins: [eindLabels],
+    options: { ...basisOpties({ ...venster, yMin, yMax, eenheid: 'mmHg', xas }), ...extraOpties },
+    plugins: plugins(xas),
   });
 }
 
 /** Hartslaggrafiek (eigen y-as in slagen per minuut). */
-export function hartslagGrafiek(Chart, canvas, { punten, venster }) {
-  const waarden = punten.map((p) => p.pulse);
+export function hartslagGrafiek(Chart, canvas, { punten, bereik, xas = 'meting' }) {
+  const p = puntenVoorXas(punten, xas, ['sys', 'dia', 'pulse']);
+  const venster = vensterVoor(xas, p.map((q) => q.x), bereik);
+  const waarden = p.map((q) => q.pulse);
   const yMin = Math.min(50, Math.floor((Math.min(...waarden) - 5) / 10) * 10);
   const yMax = Math.max(100, Math.ceil((Math.max(...waarden) + 5) / 10) * 10);
   return new Chart(canvas, {
     type: 'line',
-    data: { datasets: [lijn('Hartslag', KLEUREN.pulse, punten.map((p) => ({ x: p.t, y: p.pulse })), { eindLabel: 'Hartslag' })] },
-    options: basisOpties({ ...venster, yMin, yMax, eenheid: 'slagen/min' }),
-    plugins: [eindLabels],
+    data: { datasets: [lijn('Hartslag', KLEUREN.pulse, reeks(p, 'pulse'), { eindLabel: 'Hartslag', ...losOfLijn(xas) })] },
+    options: basisOpties({ ...venster, yMin, yMax, eenheid: 'slagen/min', xas }),
+    plugins: plugins(xas),
   });
 }
 
-/** Gewichtgrafiek (kg, één decimaal). */
-export function gewichtGrafiek(Chart, canvas, { wegingen, venster }) {
-  const punten = wegingen.map((w) => ({ x: new Date(w.datetime).getTime(), y: w.weightKg })).sort((a, b) => a.x - b.x);
-  const kgs = punten.map((p) => p.y);
+/** Gewichtgrafiek (kg, één decimaal). Bij 'tijdstip' gewoon per weging. */
+export function gewichtGrafiek(Chart, canvas, { wegingen, bereik, xas = 'meting' }) {
+  const eigenXas = xas === 'tijdstip' ? 'meting' : xas;
+  const ruw = wegingen.map((w) => ({ t: new Date(w.datetime).getTime(), kg: w.weightKg }));
+  const p = puntenVoorXas(ruw, eigenXas, ['kg'], 1);
+  const venster = vensterVoor(eigenXas, p.map((q) => q.x), bereik);
+  const kgs = p.map((q) => q.kg);
   const yMin = Math.floor(Math.min(...kgs) - 2);
   const yMax = Math.ceil(Math.max(...kgs) + 2);
-  const opties = basisOpties({ ...venster, yMin, yMax, eenheid: 'kg' });
+  const opties = basisOpties({ ...venster, yMin, yMax, eenheid: 'kg', xas: eigenXas });
   opties.plugins.tooltip.callbacks.label = (item) => `Gewicht: ${formatKg(item.parsed.y)} kg`;
   return new Chart(canvas, {
     type: 'line',
-    data: { datasets: [lijn('Gewicht', KLEUREN.gewicht, punten, { eindLabel: 'Gewicht', formatteer: (kg) => `${formatKg(kg)} kg` })] },
+    data: { datasets: [lijn('Gewicht', KLEUREN.gewicht, reeks(p, 'kg'), { eindLabel: 'Gewicht', formatteer: (kg) => `${formatKg(kg)} kg` })] },
     options: opties,
     plugins: [eindLabels],
   });

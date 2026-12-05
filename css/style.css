@@ -898,6 +898,33 @@ input[aria-invalid='true'] {
   border-top: 2px solid var(--rand);
   color: var(--tekst-zacht);
 }
+/* Trends: "Zelf kiezen" over de volle breedte onder de 4 periodeknoppen */
+.periodes .keuze[data-periode='eigen'] {
+  grid-column: 1 / -1;
+}
+.datumfilter {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+.datumfilter input {
+  min-width: 0;
+  width: 100%;
+}
+.xaskeuze {
+  margin-bottom: 1rem;
+}
+.xaskeuze select {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.5rem 0.8rem;
+  font: inherit;
+  color: var(--nachtblauw);
+  background: #fff;
+  border: 2px solid var(--rand);
+  border-radius: 0.8rem;
+}
 /* Richtwaarde-invoer: twee velden naast elkaar */
 .richtvelden {
   display: grid;
