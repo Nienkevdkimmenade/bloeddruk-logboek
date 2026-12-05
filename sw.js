@@ -52,7 +52,7 @@ const BESTANDEN = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(BESTANDEN)));
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(BESTANDEN.map((b) => new Request(b, { cache: 'no-cache' })))));
   self.skipWaiting();
 });
 
@@ -66,7 +66,10 @@ self.addEventListener('fetch', (event) => {
   if (verzoek.method !== 'GET' || new URL(verzoek.url).origin !== self.location.origin) return;
 
   event.respondWith(
-    fetch(verzoek)
+    // cache: 'no-cache' = altijd even bij de server navragen of er een nieuwe versie is.
+    // Zonder dit gebruikt de browser tot 10 minuten een oude kopie (zo staat
+    // GitHub Pages ingesteld), en zie je een update dus niet meteen.
+    fetch(verzoek.url, { cache: 'no-cache' })
       .then((antwoord) => {
         if (antwoord.ok) {
           const kopie = antwoord.clone();
