@@ -1,6 +1,38 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#0F2744"/>
-  <circle cx="400" cy="100" r="120" fill="#ffffff" fill-opacity="0.07"/>
-  <path d="M256 412s-140-84-140-196a76 76 0 0 1 140-41 76 76 0 0 1 140 41c0 112-140 196-140 196z" fill="#F3E6D3"/>
-  <path d="M146 262h62l26-52 40 104 28-52h64" fill="none" stroke="#0F2744" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- App-icoon: vrolijke hond met bloeddrukband om de poot en een bloeddrukmeter.
+       De PNG's (192, 512, maskable) worden hieruit gemaakt; zie README. -->
+  <rect width="512" height="512" rx="112" fill="#DCE8F4"/>
+  <g id="tekening" transform="translate(0 18)" stroke="#1E3A5F" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+    <!-- slang van band naar meter -->
+    <path d="M232 418 C300 430 300 330 352 330" fill="none" stroke="#5B6B80" stroke-width="9"/>
+    <!-- lijf -->
+    <path d="M118 456 C112 380 130 330 170 318 L250 318 C282 330 296 390 290 456 Z" fill="#F2B261"/>
+    <!-- voorpoot met band -->
+    <path d="M192 360 L192 392 M192 436 L192 454" fill="none" stroke-width="8"/>
+    <rect x="148" y="392" width="88" height="44" rx="12" fill="#2F6FD6"/>
+    <path d="M192 403 v22 M181 414 h22" stroke="#FFFFFF" stroke-width="8"/>
+    <!-- oren -->
+    <path d="M118 170 C80 180 70 260 98 292 C118 300 134 270 138 232 Z" fill="#D98A3A"/>
+    <path d="M292 170 C330 180 340 260 312 292 C292 300 276 270 272 232 Z" fill="#D98A3A"/>
+    <!-- kop -->
+    <ellipse cx="205" cy="228" rx="92" ry="86" fill="#F2B261"/>
+    <!-- halsband -->
+    <path d="M136 300 C170 326 242 326 276 300" fill="none" stroke="#8A4B2A" stroke-width="18"/>
+    <!-- snuit -->
+    <ellipse cx="205" cy="262" rx="46" ry="32" fill="#F8D49B"/>
+    <ellipse cx="205" cy="246" rx="14" ry="10" fill="#1E3A5F" stroke="none"/>
+    <path d="M205 256 v8 M186 266 C194 276 216 276 224 266" fill="none" stroke-width="7"/>
+    <!-- ogen -->
+    <circle cx="170" cy="210" r="12" fill="#1E3A5F" stroke="none"/>
+    <circle cx="240" cy="210" r="12" fill="#1E3A5F" stroke="none"/>
+    <circle cx="174" cy="206" r="4" fill="#FFFFFF" stroke="none"/>
+    <circle cx="244" cy="206" r="4" fill="#FFFFFF" stroke="none"/>
+    <!-- meter -->
+    <rect x="330" y="200" width="128" height="160" rx="26" fill="#FFFFFF" stroke="#2F6FD6"/>
+    <rect x="350" y="222" width="88" height="84" rx="12" fill="#E3EEFC" stroke="#2F6FD6" stroke-width="6"/>
+    <path d="M394 290s-30-18-30-40a16 16 0 0 1 30-8 16 16 0 0 1 30 8c0 22-30 40-30 40z" fill="#E5484D" stroke="none"/>
+    <rect x="376" y="324" width="36" height="14" rx="7" fill="#2F6FD6" stroke="none"/>
+    <!-- hartslaglijn boven de meter -->
+    <path d="M350 168h20l10-16 14 32 10-16h34" fill="none" stroke="#E5484D" stroke-width="8"/>
+  </g>
 </svg>
