@@ -1,0 +1,11 @@
+{
+  "name": "bloeddruk-logboek",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Eenvoudig bloeddruk-logboek (PWA), alle data blijft op het toestel.",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test"
+  }
+}

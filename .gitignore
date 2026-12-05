@@ -1,0 +1,11 @@
+# Niet meesturen naar GitHub
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+# Back-ups en exports met echte metingen horen NOOIT in de (openbare) repository
+*.json.backup
+bloeddruk-backup-*.json
+bloeddruk-export-*.csv
+bloeddruk-export-*.pdf
